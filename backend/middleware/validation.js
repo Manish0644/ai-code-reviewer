@@ -1,5 +1,10 @@
 export function validateReviewRequest(req, res, next) {
-    const { code, language, mode = "deep" } = req.body ?? {};
+    const {
+        code,
+        language,
+        mode = "deep",
+        strategy = "zero-shot"
+    } = req.body ?? {};
 
     if (
         typeof code !== "string" ||
@@ -21,6 +26,13 @@ export function validateReviewRequest(req, res, next) {
         });
     }
 
-    req.reviewInput = { code, language, mode };
+    if (!["zero-shot", "static-few-shot"].includes(strategy)) {
+        return res.status(400).json({
+            success: false,
+            message: "Strategy must be zero-shot or static-few-shot"
+        });
+    }
+
+    req.reviewInput = { code, language, mode, strategy };
     next();
 }

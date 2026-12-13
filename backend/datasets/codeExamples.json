@@ -1,0 +1,61 @@
+[
+    {
+        "id": 1,
+        "language": "javascript",
+        "category": "BUG",
+        "code": "function first(arr) { return arr[0].name; }",
+        "expected": {
+            "type": "BUG",
+            "severity": "HIGH",
+            "description": "Accessing name on an undefined element can throw a TypeError when the array is empty.",
+            "suggestion": "Validate the array and its first element before accessing name."
+        }
+    },
+    {
+        "id": 2,
+        "language": "java",
+        "category": "PERFORMANCE",
+        "code": "boolean contains(int[] arr, int target) { boolean found = false; for (int x : arr) { if (x == target) found = true; } return found; }",
+        "expected": {
+            "type": "PERFORMANCE",
+            "severity": "LOW",
+            "description": "The loop continues even after finding the target.",
+            "suggestion": "Return true immediately when the target is found."
+        }
+    },
+    {
+        "id": 3,
+        "language": "python",
+        "category": "SECURITY",
+        "code": "cursor.execute(f\"SELECT * FROM users WHERE id = {user_id}\")",
+        "expected": {
+            "type": "SECURITY",
+            "severity": "HIGH",
+            "description": "Untrusted input interpolated into SQL can cause SQL injection.",
+            "suggestion": "Use parameterized queries supported by the database driver."
+        }
+    },
+    {
+        "id": 4,
+        "language": "cpp",
+        "category": "BUG",
+        "code": "int sum(int* arr, int n) { int s = 0; for (int i = 0; i <= n; i++) s += arr[i]; return s; }",
+        "expected": {
+            "type": "BUG",
+            "severity": "HIGH",
+            "description": "The loop accesses index n, which is outside an array of length n.",
+            "suggestion": "Change the loop condition to i < n."
+        }
+    },
+    {
+        "id": 5,
+        "language": "typescript",
+        "category": "NO_ISSUE",
+        "code": "function add(a: number, b: number): number { return a + b; }",
+        "expected": {
+            "issues": [],
+            "description": "No issue is apparent under the declared numeric input contract.",
+            "suggestion": "No unnecessary changes are required."
+        }
+    }
+]

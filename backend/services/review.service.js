@@ -1,4 +1,5 @@
 import { askAI } from "./gemini.service.js";
+import { buildPrompt } from "../prompts/promptBuilder.js";
 import {
     ReviewSchema,
     FixSchema,
@@ -12,8 +13,9 @@ import {
     FAST_REVIEW_PROMPT
 } from "../prompts/zeroShot.js";
 
-async function reviewCode(code, language) {
-    return askAI(REVIEW_PROMPT, { code, language }, ReviewSchema);
+async function reviewCode(code, language, strategy) {
+    const prompt = buildPrompt(REVIEW_PROMPT, strategy);
+    return askAI(prompt, { code, language }, ReviewSchema);
 }
 
 async function fixCode(code, language, review) {
@@ -33,11 +35,12 @@ async function validateCode(originalCode, correctedCode, language, review) {
     }, ValidationSchema);
 }
 
-async function fastReview(code, language) {
-    return askAI(FAST_REVIEW_PROMPT, { code, language }, FastReviewSchema);
+async function fastReview(code, language, strategy) {
+    const prompt = buildPrompt(FAST_REVIEW_PROMPT, strategy);
+    return askAI(prompt, { code, language }, FastReviewSchema);
 }
 
-export async function generateReview(code, language, mode) {
+export async function generateReview(code, language, mode, strategy = "zero-shot") {
     const startTime = Date.now();
     let review, fix, validation;
 
@@ -45,17 +48,18 @@ export async function generateReview(code, language, mode) {
     console.log("New code review request");
     console.log("Language:", language);
     console.log("Mode:", mode);
+    console.log("Strategy:", strategy);
     console.log("================================");
 
     if (mode === "fast") {
         console.log("Running Fast Review...");
-        const result = await fastReview(code, language);
+        const result = await fastReview(code, language, strategy);
         review = result.review;
         fix = result.fix;
         validation = result.validation;
     } else {
         console.log("Step 1: Reviewing code...");
-        review = await reviewCode(code, language);
+        review = await reviewCode(code, language, strategy);
 
         console.log("Step 2: Fixing code...");
         fix = await fixCode(code, language, review);
@@ -76,12 +80,14 @@ export async function generateReview(code, language, mode) {
 
     console.log("Review completed");
     console.log("Mode:", mode);
+    console.log("Strategy:", strategy);
     console.log("Execution time:", executionTime, "ms");
     console.log("================================\n");
 
     return {
         success: true,
         mode,
+        strategy,
         apiCalls: mode === "fast" ? 1 : 3,
         status,
         executionTime: `${executionTime} ms`,

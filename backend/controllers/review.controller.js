@@ -5,7 +5,8 @@ export function healthCheck(req, res) {
     return res.status(200).json({
         success: true,
         message: "AI Code Reviewer is running",
-        modes: ["fast", "deep"]
+        modes: ["fast", "deep"],
+        strategies: ["zero-shot", "static-few-shot"]
     });
 }
 
@@ -27,8 +28,8 @@ export async function testConnection(req, res) {
 
 export async function reviewController(req, res) {
     try {
-        const { code, language, mode } = req.reviewInput;
-        const result = await generateReview(code, language, mode);
+        const { code, language, mode, strategy } = req.reviewInput;
+        const result = await generateReview(code, language, mode, strategy);
         return res.status(200).json(result);
     } catch (error) {
         console.error("Review failed:", error.status || error.name);
