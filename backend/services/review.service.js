@@ -9,33 +9,47 @@ import {
     VALIDATION_PROMPT, FAST_REVIEW_PROMPT
 } from "../prompts/zeroShot.js";
 
-async function reviewCode(code, language, prompt) {
-    return askAI(prompt, { code, language }, ReviewSchema);
+async function reviewCode(code, language, prompt, metrics) {
+    return askAI(prompt, { code, language }, ReviewSchema, metrics, "review");
 }
 
-async function fixCode(code, language, review) {
+async function fixCode(code, language, review, metrics) {
     return askAI(FIX_PROMPT, {
         originalCode: code,
         language,
         review
-    }, FixSchema);
+    }, FixSchema, metrics, "correction");
 }
 
-async function validateCode(originalCode, correctedCode, language, review) {
+async function validateCode(originalCode, correctedCode, language, review, metrics) {
     return askAI(VALIDATION_PROMPT, {
         originalCode,
         correctedCode,
         language,
         review
-    }, ValidationSchema);
+    }, ValidationSchema, metrics, "validation");
 }
 
-async function fastReview(code, language, prompt) {
-    return askAI(prompt, { code, language }, FastReviewSchema);
+async function fastReview(code, language, prompt, metrics) {
+    return askAI(prompt, { code, language }, FastReviewSchema, metrics, "fast-review");
+}
+
+function calculateTokenUsage(metrics) {
+    const sum = key => metrics.every(item => typeof item[key] === "number")
+        ? metrics.reduce((total, item) => total + item[key], 0)
+        : null;
+
+    return {
+        inputTokens: sum("inputTokens"),
+        outputTokens: sum("outputTokens"),
+        thinkingTokens: sum("thinkingTokens"),
+        totalTokens: sum("totalTokens")
+    };
 }
 
 export async function generateReview(code, language, mode, strategy = "zero-shot") {
     const startTime = Date.now();
+    const metrics = [];
     let review, fix, validation;
 
     console.log("\n================================");
@@ -56,17 +70,17 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
 
     if (mode === "fast") {
         console.log("Running Fast Review...");
-        const result = await fastReview(code, language, prompt);
+        const result = await fastReview(code, language, prompt, metrics);
         review = result.review;
         fix = result.fix;
         validation = result.validation;
     } else {
         console.log("Step 1: Reviewing code...");
-        review = await reviewCode(code, language, prompt);
+        review = await reviewCode(code, language, prompt, metrics);
         console.log("Step 2: Fixing code...");
-        fix = await fixCode(code, language, review);
+        fix = await fixCode(code, language, review, metrics);
         console.log("Step 3: Validating code...");
-        validation = await validateCode(code, fix.correctedCode, language, review);
+        validation = await validateCode(code, fix.correctedCode, language, review, metrics);
     }
 
     const passedReview =
@@ -75,6 +89,7 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
         validation.introducedBugs.length === 0;
 
     const executionTime = Date.now() - startTime;
+    const tokenUsage = calculateTokenUsage(metrics);
     const status = mode === "deep" && passedReview
         ? "AI_REVIEW_PASSED"
         : "NEEDS_MANUAL_REVIEW";
@@ -82,6 +97,7 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
     console.log("Review completed");
     console.log("Mode:", mode);
     console.log("Strategy:", strategy);
+    console.log("Token usage:", tokenUsage);
     console.log("Execution time:", executionTime, "ms");
     console.log("================================\n");
 
@@ -89,10 +105,12 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
         success: true,
         mode,
         strategy,
-        apiCalls: mode === "fast" ? 1 : 3,
+        apiCalls: metrics.length,
         examplesUsed,
         retrievedExamples,
         promptPreparationTime: `${promptPreparationTime} ms`,
+        tokenUsage,
+        stageMetrics: metrics,
         status,
         executionTime: `${executionTime} ms`,
         review,

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
     Code2, Sparkles, Loader2, ShieldCheck, AlertTriangle,
-    Copy, Clock, CheckCircle2, Bug, Terminal, Zap,
-    Brain, Layers, RotateCcw, Database, Search
+    Copy, Clock, CheckCircle2, Bug, Terminal, Zap, Brain,
+    Layers, RotateCcw, Database, Search, BarChart3
 } from "lucide-react";
 
 const initialCode = `function average(arr) {
@@ -79,6 +79,13 @@ const languageLabels = {
     cpp: "C++"
 };
 
+const stageLabels = {
+    "fast-review": "Fast Review",
+    review: "Code Review",
+    correction: "Code Correction",
+    validation: "AI Validation"
+};
+
 const severityColor = {
     CRITICAL: "text-red-400 bg-red-500/10",
     HIGH: "text-red-400 bg-red-500/10",
@@ -88,7 +95,19 @@ const severityColor = {
 
 const sectionClass = "bg-[#111827] border border-slate-800 rounded-2xl";
 
-// Reusable selection card
+const formatNumber = value =>
+    typeof value === "number" && Number.isFinite(value)
+        ? value.toLocaleString("en-IN")
+        : "N/A";
+
+const formatTime = value => {
+    const milliseconds = parseFloat(value);
+    return Number.isFinite(milliseconds)
+        ? `${(milliseconds / 1000).toFixed(2)} sec`
+        : "N/A";
+};
+
+// Reusable Selection Card
 function SelectionCard({ item, selected, onSelect, disabled }) {
     const Icon = item.icon;
     return (
@@ -120,22 +139,22 @@ function SelectionCard({ item, selected, onSelect, disabled }) {
     );
 }
 
-// Reusable metric card
-function MetricCard({ label, value, color = "text-slate-100", icon: Icon }) {
+// Reusable Metric Card
+function MetricCard({ label, value, color = "text-slate-100", icon: Icon, large = false }) {
     return (
         <div className="bg-slate-800/50 p-4 rounded-xl">
             <p className="text-sm text-slate-400 flex items-center gap-1">
                 {Icon && <Icon size={14} />}
                 {label}
             </p>
-            <p className={`mt-2 text-sm font-semibold break-words ${color}`}>
+            <p className={`mt-2 font-semibold break-words ${large ? "text-2xl" : "text-sm"} ${color}`}>
                 {value}
             </p>
         </div>
     );
 }
 
-// Retrieved examples
+// Dynamic Few-Shot Retrieval Results
 function RetrievalResults({ result }) {
     if (result.strategy !== "dynamic-few-shot") return null;
     const examples = result.retrievedExamples ?? [];
@@ -198,6 +217,330 @@ function RetrievalResults({ result }) {
     );
 }
 
+// LLM Performance Metrics Dashboard
+function PerformanceMetrics({ result }) {
+    const usage = result.tokenUsage;
+    const stages = result.stageMetrics ?? [];
+    if (!usage) return null;
+
+    const tokenTypes = [
+        {
+            label: "Input",
+            value: usage.inputTokens,
+            color: "text-blue-400",
+            background: "bg-blue-500"
+        },
+        {
+            label: "Output",
+            value: usage.outputTokens,
+            color: "text-green-400",
+            background: "bg-green-500"
+        },
+        {
+            label: "Thinking",
+            value: usage.thinkingTokens,
+            color: "text-purple-400",
+            background: "bg-purple-500"
+        }
+    ];
+
+    const hasDistribution = tokenTypes.every(
+        item => typeof item.value === "number" && Number.isFinite(item.value) && item.value >= 0
+    );
+    const distributionTotal = hasDistribution
+        ? tokenTypes.reduce((sum, item) => sum + item.value, 0)
+        : 0;
+
+    return (
+        <section className={`${sectionClass} p-6`}>
+            <h3 className="font-bold text-xl flex items-center gap-2 mb-2">
+                <BarChart3 className="text-indigo-400" />
+                LLM Performance Metrics
+            </h3>
+            <p className="text-sm text-slate-400 mb-6">
+                Actual token usage and execution metrics reported by Gemini.
+            </p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <MetricCard label="Input Tokens" value={formatNumber(usage.inputTokens)} color="text-blue-400" large />
+                <MetricCard label="Output Tokens" value={formatNumber(usage.outputTokens)} color="text-green-400" large />
+                <MetricCard label="Thinking Tokens" value={formatNumber(usage.thinkingTokens)} color="text-purple-400" large />
+                <MetricCard label="Total Tokens" value={formatNumber(usage.totalTokens)} color="text-indigo-400" large />
+            </div>
+
+            {/* TOKEN DISTRIBUTION */}
+            <h4 className="font-semibold mb-4">Token Distribution</h4>
+            {distributionTotal > 0 ? (
+                <>
+                    <div className="flex h-8 rounded-lg overflow-hidden bg-slate-800">
+                        {tokenTypes.map(item => {
+                            const percentage = item.value / distributionTotal * 100;
+                            return (
+                                <div
+                                    key={item.label}
+                                    title={`${item.label}: ${percentage.toFixed(1)}%`}
+                                    className={`${item.background} flex justify-center items-center text-xs font-semibold text-white overflow-hidden`}
+                                    style={{ width: `${percentage}%` }}
+                                >
+                                    {percentage >= 8 && `${percentage.toFixed(1)}%`}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="flex flex-wrap gap-5 mt-4 mb-6">
+                        {tokenTypes.map(item => (
+                            <div key={item.label} className="flex items-center gap-2 text-sm text-slate-400">
+                                <span className={`w-3 h-3 rounded-sm ${item.background}`} />
+                                {item.label}: {formatNumber(item.value)}
+                            </div>
+                        ))}
+                    </div>
+                </>
+            ) : (
+                <p className="text-sm text-slate-500 mb-6">Token distribution unavailable.</p>
+            )}
+
+            {/* STAGE-WISE METRICS */}
+            <h4 className="font-semibold mb-4 flex items-center gap-2">
+                <Layers size={18} className="text-indigo-400" />
+                Stage-wise Performance
+            </h4>
+            {stages.length > 0 ? (
+                <div className="overflow-x-auto border border-slate-700 rounded-xl">
+                    <table className="w-full text-sm text-left whitespace-nowrap">
+                        <thead className="bg-slate-800 text-slate-400">
+                            <tr>
+                                <th className="p-4">Stage</th>
+                                <th className="p-4">Input</th>
+                                <th className="p-4">Output</th>
+                                <th className="p-4">Thinking</th>
+                                <th className="p-4">Total</th>
+                                <th className="p-4">Execution Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {stages.map((stage, index) => (
+                                <tr key={index} className="border-t border-slate-700">
+                                    <td className="p-4 font-medium">{stageLabels[stage.stage] ?? stage.stage}</td>
+                                    <td className="p-4 text-blue-400">{formatNumber(stage.inputTokens)}</td>
+                                    <td className="p-4 text-green-400">{formatNumber(stage.outputTokens)}</td>
+                                    <td className="p-4 text-purple-400">{formatNumber(stage.thinkingTokens)}</td>
+                                    <td className="p-4 text-indigo-400">{formatNumber(stage.totalTokens)}</td>
+                                    <td className="p-4 text-cyan-400">{formatTime(stage.executionTime)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot className="bg-slate-800/50 border-t border-slate-700 font-semibold">
+                            <tr>
+                                <td className="p-4">Total</td>
+                                <td className="p-4">{formatNumber(usage.inputTokens)}</td>
+                                <td className="p-4">{formatNumber(usage.outputTokens)}</td>
+                                <td className="p-4">{formatNumber(usage.thinkingTokens)}</td>
+                                <td className="p-4 text-indigo-400">{formatNumber(usage.totalTokens)}</td>
+                                <td className="p-4">
+                                    {stages.every(stage => Number.isFinite(stage.executionTime))
+                                        ? formatTime(stages.reduce((sum, stage) => sum + stage.executionTime, 0))
+                                        : "N/A"}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            ) : (
+                <p className="text-sm text-slate-500">Stage metrics unavailable.</p>
+            )}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-6">
+                <MetricCard label="Generation Calls" value={result.apiCalls} color="text-indigo-400" />
+                <MetricCard label="Prompt Preparation" value={result.promptPreparationTime ?? "N/A"} color="text-green-400" />
+                <MetricCard label="Total Execution Time" value={formatTime(result.executionTime)} icon={Clock} />
+            </div>
+            <p className="text-xs text-slate-500 mt-5 leading-relaxed">
+                Metrics represent successful LLM generation responses.
+                Embedding tokens and internal retry attempts are not included.
+                Token distribution is calculated from the reported input, output and thinking tokens.
+            </p>
+        </section>
+    );
+}
+
+// Review Summary
+function ReviewSummary({ result, loading, mode, strategy }) {
+    return (
+        <section className={`${sectionClass} p-6`}>
+            <h3 className="font-semibold text-lg mb-6">Review Summary</h3>
+            <div className="mb-6 flex items-start gap-3 bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-4">
+                <AlertTriangle size={20} className="text-yellow-400 shrink-0 mt-0.5" />
+                <div>
+                    <h4 className="text-sm font-semibold text-yellow-400">Gemini API — Free Tier</h4>
+                    <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                        This application uses the free tier of the Gemini API.
+                        Code analysis may take longer depending on server load and review complexity.
+                    </p>
+                </div>
+            </div>
+            {loading ? (
+                <div className="flex flex-col items-center justify-center min-h-[350px] gap-4">
+                    <Loader2 size={45} className="animate-spin text-indigo-400" />
+                    <p className="text-slate-300 font-medium">
+                        {mode === "fast" ? "Running Fast Review..." : "Running Deep Review..."}
+                    </p>
+                    <p className="text-sm text-slate-500 text-center">
+                        {strategy === "dynamic-few-shot"
+                            ? "Retrieving relevant examples and analysing source code."
+                            : mode === "fast"
+                                ? "Reviewing, correcting and validating code in one generation call."
+                                : "Performing dedicated review, correction and reflection."}
+                    </p>
+                    <span className="text-xs bg-slate-800 px-4 py-2 rounded-full text-indigo-300">
+                        {strategyLabels[strategy]}
+                    </span>
+                </div>
+            ) : result ? (
+                <div className="space-y-6">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs px-3 py-2 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center gap-2">
+                            {result.mode === "fast" ? <Zap size={14} /> : <Brain size={14} />}
+                            {result.mode === "fast" ? "Fast Review" : "Deep Review"}
+                        </span>
+                        <span className="text-xs px-3 py-2 rounded-lg bg-purple-500/10 text-purple-400 flex items-center gap-2">
+                            <Sparkles size={14} />
+                            {strategyLabels[result.strategy ?? "zero-shot"]}
+                        </span>
+                        <span className="text-xs px-3 py-2 rounded-lg bg-slate-800 text-slate-300 flex items-center gap-2">
+                            <Layers size={14} />
+                            {result.apiCalls} Generation {result.apiCalls === 1 ? "Call" : "Calls"}
+                        </span>
+                    </div>
+                    <div>
+                        <p className="text-slate-400 text-sm">Code Quality Score</p>
+                        <h2 className="text-5xl font-bold text-indigo-400 mt-2">
+                            {result.review.score}
+                            <span className="text-xl text-slate-500">/100</span>
+                        </h2>
+                        <div className="h-2 bg-slate-800 rounded-full mt-4 overflow-hidden">
+                            <div
+                                className="bg-indigo-500 h-full rounded-full"
+                                style={{ width: `${Math.max(0, Math.min(100, result.review.score))}%` }}
+                            />
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                        <MetricCard label="Time Complexity" value={result.review.timeComplexity} color="text-cyan-400" />
+                        <MetricCard label="Space Complexity" value={result.review.spaceComplexity} color="text-cyan-400" />
+                        <MetricCard label="Issues Found" value={result.review.issues.length} color="text-orange-400" />
+                        <MetricCard label="Execution Time" value={formatTime(result.executionTime)} icon={Clock} />
+                        <MetricCard label="Examples Used" value={result.examplesUsed ?? 0} color="text-purple-400" />
+                        <MetricCard label="Total Generation Tokens" value={formatNumber(result.tokenUsage?.totalTokens)} color="text-indigo-400" />
+                    </div>
+                    <p className="text-slate-300 text-sm leading-relaxed">{result.review.summary}</p>
+                </div>
+            ) : (
+                <div className="flex flex-col items-center justify-center min-h-[350px] text-slate-500 gap-4">
+                    <Code2 size={55} />
+                    <p>Submit your code to see analysis.</p>
+                </div>
+            )}
+        </section>
+    );
+}
+
+// Identified Issues
+function IssuesSection({ result }) {
+    return (
+        <section className={`${sectionClass} p-6`}>
+            <h3 className="font-bold text-xl flex items-center gap-2 mb-5">
+                <Bug className="text-orange-400" /> Identified Issues
+            </h3>
+            {result.review.issues.length === 0 && (
+                <p className="text-green-400">No issues identified by AI.</p>
+            )}
+            <div className="space-y-4">
+                {result.review.issues.map((issue, index) => (
+                    <div key={index} className="border border-slate-700 rounded-xl p-4 bg-slate-800/30">
+                        <div className="flex items-center gap-3 mb-3">
+                            <span className={`text-xs font-bold rounded-md px-3 py-1 ${severityColor[issue.severity]}`}>
+                                {issue.severity}
+                            </span>
+                            <span className="text-sm text-slate-400">{issue.type}</span>
+                        </div>
+                        <p className="text-slate-200">{issue.description}</p>
+                        <p className="text-sm text-green-400 mt-3">Suggestion: {issue.suggestion}</p>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+// Corrected Code
+function CorrectedCode({ result, copied, copyCode }) {
+    return (
+        <section className={`${sectionClass} overflow-hidden`}>
+            <div className="p-5 border-b border-slate-800 flex justify-between items-center">
+                <h3 className="font-bold text-xl text-green-400">Corrected Code</h3>
+                <button
+                    onClick={copyCode}
+                    className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-lg text-sm"
+                >
+                    {copied ? <CheckCircle2 size={16} /> : <Copy size={16} />}
+                    {copied ? "Copied!" : "Copy"}
+                </button>
+            </div>
+            <pre className="p-6 bg-[#0b1120] text-sm text-green-300 overflow-x-auto">
+                <code>{result.fix.correctedCode}</code>
+            </pre>
+            <div className="p-6">
+                <h4 className="font-semibold mb-4">Changes Made</h4>
+                {result.fix.changes.map((change, index) => (
+                    <div key={index} className="flex items-start gap-3 mb-3 text-sm text-slate-300">
+                        <CheckCircle2 size={18} className="text-green-400 shrink-0" />
+                        {change}
+                    </div>
+                ))}
+                <p className="text-sm text-slate-400 mt-4">{result.fix.explanation}</p>
+            </div>
+        </section>
+    );
+}
+
+// AI Validation
+function ValidationSection({ result }) {
+    const passed = result.status === "AI_REVIEW_PASSED";
+    return (
+        <section className={`${sectionClass} p-6`}>
+            <h3 className="text-xl font-bold flex items-center gap-2">
+                <ShieldCheck className="text-indigo-400" /> AI Validation
+            </h3>
+            <div className={`mt-4 p-4 rounded-xl ${
+                passed ? "bg-green-500/10 text-green-400" : "bg-yellow-500/10 text-yellow-400"
+            }`}>
+                {passed ? "AI Review Passed" : "Needs Manual Review"}
+            </div>
+            {result.mode === "fast" && (
+                <p className="text-xs text-yellow-400 mt-3">
+                    Fast Review uses same-call validation. Independent verification is recommended.
+                </p>
+            )}
+            <p className="text-slate-300 text-sm mt-4 leading-relaxed">
+                {result.validation.explanation}
+            </p>
+            {result.validation.remainingIssues.map((issue, index) => (
+                <p key={index} className="text-orange-400 text-sm mt-3">
+                    Remaining issue: {issue}
+                </p>
+            ))}
+            {result.validation.introducedBugs.map((bug, index) => (
+                <p key={index} className="text-red-400 text-sm mt-3">
+                    Introduced bug: {bug}
+                </p>
+            ))}
+            <p className="mt-4 text-xs text-slate-500">
+                AI validation does not guarantee correctness.
+                Always execute tests before using generated code.
+            </p>
+        </section>
+    );
+}
+
 function App() {
     const [code, setCode] = useState(initialCode);
     const [language, setLanguage] = useState("javascript");
@@ -208,7 +551,7 @@ function App() {
     const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
 
-    // API integration
+    // API Integration
     const reviewCode = async () => {
         if (!code.trim()) {
             setError("Please enter some code.");
@@ -281,7 +624,7 @@ function App() {
                     </p>
                 </div>
 
-                {/* PROMPTING STRATEGY */}
+                {/* STRATEGY SELECTION */}
                 <h3 className="text-lg font-semibold mb-3">Prompting Strategy</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                     {strategies.map(item => (
@@ -387,109 +730,12 @@ function App() {
                         </div>
                     </section>
 
-                    {/* REVIEW SUMMARY */}
-                    <section className={`${sectionClass} p-6`}>
-                        <h3 className="font-semibold text-lg mb-6">Review Summary</h3>
-                        <div className="mb-6 flex items-start gap-3 bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-4">
-                            <AlertTriangle size={20} className="text-yellow-400 shrink-0 mt-0.5" />
-                            <div>
-                                <h4 className="text-sm font-semibold text-yellow-400">Gemini API — Free Tier</h4>
-                                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                                    This application uses the free tier of the Gemini API.
-                                    Code analysis may take longer depending on server load and review complexity.
-                                </p>
-                            </div>
-                        </div>
-
-                        {loading ? (
-                            <div className="flex flex-col items-center justify-center min-h-[350px] gap-4">
-                                <Loader2 size={45} className="animate-spin text-indigo-400" />
-                                <p className="text-slate-300 font-medium">
-                                    {mode === "fast" ? "Running Fast Review..." : "Running Deep Review..."}
-                                </p>
-                                <p className="text-sm text-slate-500 text-center">
-                                    {strategy === "dynamic-few-shot"
-                                        ? "Retrieving relevant examples and analysing source code."
-                                        : mode === "fast"
-                                            ? "Reviewing, correcting and validating code in one generation call."
-                                            : "Performing dedicated review, correction and reflection."}
-                                </p>
-                                <span className="text-xs bg-slate-800 px-4 py-2 rounded-full text-indigo-300">
-                                    {strategyLabels[strategy]}
-                                </span>
-                            </div>
-                        ) : result ? (
-                            <div className="space-y-6">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-xs px-3 py-2 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center gap-2">
-                                        {result.mode === "fast" ? <Zap size={14} /> : <Brain size={14} />}
-                                        {result.mode === "fast" ? "Fast Review" : "Deep Review"}
-                                    </span>
-                                    <span className="text-xs px-3 py-2 rounded-lg bg-purple-500/10 text-purple-400 flex items-center gap-2">
-                                        <Sparkles size={14} />
-                                        {strategyLabels[result.strategy ?? "zero-shot"]}
-                                    </span>
-                                    <span className="text-xs px-3 py-2 rounded-lg bg-slate-800 text-slate-300 flex items-center gap-2">
-                                        <Layers size={14} />
-                                        {result.apiCalls} Generation {result.apiCalls === 1 ? "Call" : "Calls"}
-                                    </span>
-                                </div>
-                                <div>
-                                    <p className="text-slate-400 text-sm">Code Quality Score</p>
-                                    <h2 className="text-5xl font-bold text-indigo-400 mt-2">
-                                        {result.review.score}
-                                        <span className="text-xl text-slate-500">/100</span>
-                                    </h2>
-                                    <div className="h-2 bg-slate-800 rounded-full mt-4 overflow-hidden">
-                                        <div
-                                            className="bg-indigo-500 h-full rounded-full"
-                                            style={{ width: `${Math.max(0, Math.min(100, result.review.score))}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <MetricCard
-                                        label="Time Complexity"
-                                        value={result.review.timeComplexity}
-                                        color="text-cyan-400"
-                                    />
-                                    <MetricCard
-                                        label="Space Complexity"
-                                        value={result.review.spaceComplexity}
-                                        color="text-cyan-400"
-                                    />
-                                    <MetricCard
-                                        label="Issues Found"
-                                        value={result.review.issues.length}
-                                        color="text-orange-400"
-                                    />
-                                    <MetricCard
-                                        label="Execution Time"
-                                        value={`${(parseFloat(result.executionTime) / 1000).toFixed(2)} sec`}
-                                        icon={Clock}
-                                    />
-                                    <MetricCard
-                                        label="Examples Used"
-                                        value={result.examplesUsed ?? 0}
-                                        color="text-purple-400"
-                                    />
-                                    <MetricCard
-                                        label="Prompt Preparation"
-                                        value={result.promptPreparationTime ?? "N/A"}
-                                        color="text-green-400"
-                                    />
-                                </div>
-                                <p className="text-slate-300 text-sm leading-relaxed">
-                                    {result.review.summary}
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="flex flex-col items-center justify-center min-h-[350px] text-slate-500 gap-4">
-                                <Code2 size={55} />
-                                <p>Submit your code to see analysis.</p>
-                            </div>
-                        )}
-                    </section>
+                    <ReviewSummary
+                        result={result}
+                        loading={loading}
+                        mode={mode}
+                        strategy={strategy}
+                    />
                 </div>
 
                 {/* ERROR MESSAGE */}
@@ -500,100 +746,14 @@ function App() {
                     </div>
                 )}
 
+                {/* REVIEW RESULTS */}
                 {result && (
                     <div className="mt-6 space-y-6">
                         <RetrievalResults result={result} />
-
-                        {/* IDENTIFIED ISSUES */}
-                        <section className={`${sectionClass} p-6`}>
-                            <h3 className="font-bold text-xl flex items-center gap-2 mb-5">
-                                <Bug className="text-orange-400" /> Identified Issues
-                            </h3>
-                            {result.review.issues.length === 0 && (
-                                <p className="text-green-400">No issues identified by AI.</p>
-                            )}
-                            <div className="space-y-4">
-                                {result.review.issues.map((issue, index) => (
-                                    <div key={index} className="border border-slate-700 rounded-xl p-4 bg-slate-800/30">
-                                        <div className="flex items-center gap-3 mb-3">
-                                            <span className={`text-xs font-bold rounded-md px-3 py-1 ${severityColor[issue.severity]}`}>
-                                                {issue.severity}
-                                            </span>
-                                            <span className="text-sm text-slate-400">{issue.type}</span>
-                                        </div>
-                                        <p className="text-slate-200">{issue.description}</p>
-                                        <p className="text-sm text-green-400 mt-3">
-                                            Suggestion: {issue.suggestion}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-
-                        {/* CORRECTED CODE */}
-                        <section className={`${sectionClass} overflow-hidden`}>
-                            <div className="p-5 border-b border-slate-800 flex justify-between items-center">
-                                <h3 className="font-bold text-xl text-green-400">Corrected Code</h3>
-                                <button
-                                    onClick={copyCode}
-                                    className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-lg text-sm"
-                                >
-                                    {copied ? <CheckCircle2 size={16} /> : <Copy size={16} />}
-                                    {copied ? "Copied!" : "Copy"}
-                                </button>
-                            </div>
-                            <pre className="p-6 bg-[#0b1120] text-sm text-green-300 overflow-x-auto">
-                                <code>{result.fix.correctedCode}</code>
-                            </pre>
-                            <div className="p-6">
-                                <h4 className="font-semibold mb-4">Changes Made</h4>
-                                {result.fix.changes.map((change, index) => (
-                                    <div key={index} className="flex items-start gap-3 mb-3 text-sm text-slate-300">
-                                        <CheckCircle2 size={18} className="text-green-400 shrink-0" />
-                                        {change}
-                                    </div>
-                                ))}
-                                <p className="text-sm text-slate-400 mt-4">{result.fix.explanation}</p>
-                            </div>
-                        </section>
-
-                        {/* AI VALIDATION */}
-                        <section className={`${sectionClass} p-6`}>
-                            <h3 className="text-xl font-bold flex items-center gap-2">
-                                <ShieldCheck className="text-indigo-400" /> AI Validation
-                            </h3>
-                            <div className={`mt-4 p-4 rounded-xl ${
-                                result.status === "AI_REVIEW_PASSED"
-                                    ? "bg-green-500/10 text-green-400"
-                                    : "bg-yellow-500/10 text-yellow-400"
-                            }`}>
-                                {result.status === "AI_REVIEW_PASSED"
-                                    ? "AI Review Passed"
-                                    : "Needs Manual Review"}
-                            </div>
-                            {result.mode === "fast" && (
-                                <p className="text-xs text-yellow-400 mt-3">
-                                    Fast Review uses same-call validation. Independent verification is recommended.
-                                </p>
-                            )}
-                            <p className="text-slate-300 text-sm mt-4 leading-relaxed">
-                                {result.validation.explanation}
-                            </p>
-                            {result.validation.remainingIssues.map((issue, index) => (
-                                <p key={index} className="text-orange-400 text-sm mt-3">
-                                    Remaining issue: {issue}
-                                </p>
-                            ))}
-                            {result.validation.introducedBugs.map((bug, index) => (
-                                <p key={index} className="text-red-400 text-sm mt-3">
-                                    Introduced bug: {bug}
-                                </p>
-                            ))}
-                            <p className="mt-4 text-xs text-slate-500">
-                                AI validation does not guarantee correctness.
-                                Always execute tests before using generated code.
-                            </p>
-                        </section>
+                        <PerformanceMetrics result={result} />
+                        <IssuesSection result={result} />
+                        <CorrectedCode result={result} copied={copied} copyCode={copyCode} />
+                        <ValidationSection result={result} />
                     </div>
                 )}
             </main>

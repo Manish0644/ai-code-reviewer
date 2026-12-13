@@ -9,10 +9,20 @@ if (!process.env.GEMINI_API_KEY) {
 }
 
 const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: {
+        retryOptions: {
+            attempts: 3,
+            initialDelay: 2,
+            maxDelay: 8,
+            expBase: 2,
+            jitter: 1,
+            httpStatusCodes: [500, 502, 503, 504]
+        }
+    }
 });
 
-export async function askAI(instructions, input, schema) {
+export async function askAI(instructions, input, schema, metrics = [], stage = "generation") {
     const startTime = Date.now();
     const response = await ai.models.generateContent({
         model: MODEL,
@@ -24,12 +34,25 @@ export async function askAI(instructions, input, schema) {
         }
     });
 
+    const usage = response.usageMetadata;
+    const executionTime = Date.now() - startTime;
+
+    const stageMetrics = {
+        stage,
+        inputTokens: usage?.promptTokenCount ?? null,
+        outputTokens: usage?.candidatesTokenCount ?? null,
+        thinkingTokens: usage ? (usage.thoughtsTokenCount ?? 0) : null,
+        totalTokens: usage?.totalTokenCount ?? null,
+        executionTime
+    };
+
+    metrics.push(stageMetrics);
+    console.log("Stage metrics:", stageMetrics);
+
     if (!response.text) {
         throw new Error("Empty AI response");
     }
 
-    console.log("Token usage:", response.usageMetadata);
-    console.log(`LLM execution time: ${Date.now() - startTime} ms`);
     return schema.parse(JSON.parse(response.text));
 }
 
