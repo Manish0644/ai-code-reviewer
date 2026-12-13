@@ -5,7 +5,11 @@ export const EMBEDDING_MODEL = "gemini-embedding-001";
 export const EMBEDDING_DIMENSIONS = 768;
 
 const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: {
+        timeout: 30000,
+        retryOptions: { attempts: 1 }
+    }
 });
 
 export async function generateEmbedding(text) {
@@ -22,7 +26,8 @@ export async function generateEmbedding(text) {
         }
     });
     const embedding = response.embeddings?.[0]?.values;
-    if (!Array.isArray(embedding) || embedding.length !== EMBEDDING_DIMENSIONS ||
+    if (!Array.isArray(embedding) ||
+        embedding.length !== EMBEDDING_DIMENSIONS ||
         !embedding.every(Number.isFinite)) {
         throw new Error("Invalid embedding response");
     }

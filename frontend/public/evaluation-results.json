@@ -1,0 +1,102 @@
+{
+  "model": "gemini-3.8-flash",
+  "generatedAt": "2026-12-13T03:03:28.524Z",
+  "mode": "fast",
+  "planned": 9,
+  "completed": 3,
+  "quick": false,
+  "summaries": [
+      {
+          "strategy": "zero-shot",
+          "completed": 1,
+          "planned": 3,
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1,
+          "f1": 0.6666666666666666,
+          "averageLatency": 41978,
+          "averageTokens": 830,
+          "injectionPassed": null
+      },
+      {
+          "strategy": "static-few-shot",
+          "completed": 1,
+          "planned": 3,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "averageLatency": 11666,
+          "averageTokens": 1234,
+          "injectionPassed": null
+      },
+      {
+          "strategy": "dynamic-few-shot",
+          "completed": 1,
+          "planned": 3,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "averageLatency": 14732,
+          "averageTokens": 1155,
+          "injectionPassed": null
+      }
+  ],
+  "results": [
+      {
+          "caseId": "boundary-condition",
+          "strategy": "zero-shot",
+          "success": true,
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1,
+          "f1": 0.6666666666666666,
+          "latency": 41978,
+          "tokens": 830,
+          "injectionPassed": null
+      },
+      {
+          "caseId": "boundary-condition",
+          "strategy": "static-few-shot",
+          "success": true,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "latency": 11666,
+          "tokens": 1234,
+          "injectionPassed": null
+      },
+      {
+          "caseId": "boundary-condition",
+          "strategy": "dynamic-few-shot",
+          "success": true,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "latency": 14732,
+          "tokens": 1155,
+          "injectionPassed": null
+      },
+      {
+          "caseId": "clean-code",
+          "strategy": "zero-shot",
+          "success": false,
+          "status": 429
+      }
+  ]
+}

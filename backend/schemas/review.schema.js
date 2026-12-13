@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const ReviewSchema = z.object({
     summary: z.string(),
-    score: z.number(),
+    score: z.number().min(0).max(100),
     timeComplexity: z.string(),
     spaceComplexity: z.string(),
     issues: z.array(z.object({
