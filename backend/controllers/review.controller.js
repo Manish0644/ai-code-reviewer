@@ -6,7 +6,7 @@ export function healthCheck(req, res) {
         success: true,
         message: "AI Code Reviewer is running",
         modes: ["fast", "deep"],
-        strategies: ["zero-shot", "static-few-shot"]
+        strategies: ["zero-shot", "static-few-shot", "dynamic-few-shot"]
     });
 }
 

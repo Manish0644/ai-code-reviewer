@@ -26,10 +26,10 @@ export function validateReviewRequest(req, res, next) {
         });
     }
 
-    if (!["zero-shot", "static-few-shot"].includes(strategy)) {
+    if (!["zero-shot", "static-few-shot", "dynamic-few-shot"].includes(strategy)) {
         return res.status(400).json({
             success: false,
-            message: "Strategy must be zero-shot or static-few-shot"
+            message: "Strategy must be zero-shot, static-few-shot or dynamic-few-shot"
         });
     }
 

@@ -2,17 +2,201 @@ import { useState } from "react";
 import {
     Code2, Sparkles, Loader2, ShieldCheck, AlertTriangle,
     Copy, Clock, CheckCircle2, Bug, Terminal, Zap,
-    Brain, Layers, RotateCcw
+    Brain, Layers, RotateCcw, Database, Search
 } from "lucide-react";
 
 const initialCode = `function average(arr) {
     return arr.reduce((a, b) => a + b) / arr.length;
 }`;
 
+const strategies = [
+    {
+        id: "zero-shot",
+        title: "Zero-Shot",
+        subtitle: "Instruction-based prompting",
+        description: "Analyse source code using system instructions without reference examples.",
+        footer: "Lower input token usage",
+        icon: Zap,
+        color: "text-blue-400",
+        background: "bg-blue-500/10"
+    },
+    {
+        id: "static-few-shot",
+        title: "Static Few-Shot",
+        subtitle: "Example-based prompting",
+        description: "Analyse source code using predefined examples of bugs and vulnerabilities.",
+        footer: "Five reference examples",
+        icon: Layers,
+        color: "text-purple-400",
+        background: "bg-purple-500/10"
+    },
+    {
+        id: "dynamic-few-shot",
+        title: "Dynamic Few-Shot",
+        subtitle: "Embedding-based retrieval",
+        description: "Retrieve relevant code examples dynamically using semantic similarity.",
+        footer: "Top-3 retrieval · 768 dimensions",
+        icon: Database,
+        color: "text-cyan-400",
+        background: "bg-cyan-500/10"
+    }
+];
+
+const modes = [
+    {
+        id: "fast",
+        title: "Fast Review",
+        subtitle: "Single LLM generation call",
+        description: "Review, fix and validate your code in one request. Optimized for speed.",
+        footer: "Lower API usage",
+        icon: Zap,
+        color: "text-yellow-400",
+        background: "bg-yellow-500/10"
+    },
+    {
+        id: "deep",
+        title: "Deep Review",
+        subtitle: "Three sequential LLM generation calls",
+        description: "Dedicated review, correction and reflection stages for detailed analysis.",
+        footer: "Separate validation stage",
+        icon: Brain,
+        color: "text-purple-400",
+        background: "bg-purple-500/10"
+    }
+];
+
 const strategyLabels = {
     "zero-shot": "Zero-Shot",
-    "static-few-shot": "Static Few-Shot"
+    "static-few-shot": "Static Few-Shot",
+    "dynamic-few-shot": "Dynamic Few-Shot"
 };
+
+const languageLabels = {
+    javascript: "JavaScript",
+    typescript: "TypeScript",
+    java: "Java",
+    python: "Python",
+    cpp: "C++"
+};
+
+const severityColor = {
+    CRITICAL: "text-red-400 bg-red-500/10",
+    HIGH: "text-red-400 bg-red-500/10",
+    MEDIUM: "text-yellow-400 bg-yellow-500/10",
+    LOW: "text-blue-400 bg-blue-500/10"
+};
+
+const sectionClass = "bg-[#111827] border border-slate-800 rounded-2xl";
+
+// Reusable selection card
+function SelectionCard({ item, selected, onSelect, disabled }) {
+    const Icon = item.icon;
+    return (
+        <button
+            onClick={() => onSelect(item.id)}
+            disabled={disabled}
+            aria-pressed={selected}
+            className={`text-left p-5 rounded-2xl border transition ${
+                selected
+                    ? "border-indigo-500 bg-indigo-500/10"
+                    : "border-slate-800 bg-[#111827] hover:border-slate-600"
+            } disabled:opacity-60`}
+        >
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                    <div className={`p-3 rounded-xl ${item.background}`}>
+                        <Icon size={23} className={item.color} />
+                    </div>
+                    <div>
+                        <h3 className="font-bold">{item.title}</h3>
+                        <p className="text-xs text-slate-400 mt-1">{item.subtitle}</p>
+                    </div>
+                </div>
+                {selected && <CheckCircle2 className="text-indigo-400 shrink-0" size={21} />}
+            </div>
+            <p className="text-sm text-slate-400 mt-4">{item.description}</p>
+            <span className={`inline-block mt-3 text-xs ${item.color}`}>{item.footer}</span>
+        </button>
+    );
+}
+
+// Reusable metric card
+function MetricCard({ label, value, color = "text-slate-100", icon: Icon }) {
+    return (
+        <div className="bg-slate-800/50 p-4 rounded-xl">
+            <p className="text-sm text-slate-400 flex items-center gap-1">
+                {Icon && <Icon size={14} />}
+                {label}
+            </p>
+            <p className={`mt-2 text-sm font-semibold break-words ${color}`}>
+                {value}
+            </p>
+        </div>
+    );
+}
+
+// Retrieved examples
+function RetrievalResults({ result }) {
+    if (result.strategy !== "dynamic-few-shot") return null;
+    const examples = result.retrievedExamples ?? [];
+    return (
+        <section className={`${sectionClass} p-6`}>
+            <h3 className="font-bold text-xl flex items-center gap-2 mb-2">
+                <Database className="text-cyan-400" />
+                Dynamic Few-Shot Retrieval
+            </h3>
+            <p className="text-sm text-slate-400 mb-5">
+                Reference examples selected using Gemini embeddings and cosine similarity.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <MetricCard label="Examples Retrieved" value={examples.length} color="text-indigo-400" />
+                <MetricCard label="Embedding Dimensions" value={768} color="text-cyan-400" />
+                <MetricCard label="Prompt Preparation" value={result.promptPreparationTime ?? "N/A"} color="text-green-400" />
+            </div>
+            <h4 className="font-semibold mb-4 flex items-center gap-2">
+                <Search size={18} className="text-indigo-400" />
+                Retrieved Reference Examples
+            </h4>
+            <div className="space-y-4">
+                {examples.map((example, index) => (
+                    <div key={example.id} className="border border-slate-700 bg-slate-800/30 rounded-xl p-4">
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+                            <div className="flex items-center gap-3">
+                                <span className="bg-indigo-500/10 text-indigo-400 px-3 py-1 rounded-lg text-sm">
+                                    #{index + 1}
+                                </span>
+                                <div>
+                                    <p className="font-semibold">
+                                        {languageLabels[example.language] ?? example.language}
+                                    </p>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        Example ID: {example.id} · {example.category}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-xs text-slate-400">Cosine Similarity</p>
+                                <p className="text-lg font-bold text-cyan-400">
+                                    {example.similarity.toFixed(4)}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                            <div
+                                className="h-full bg-indigo-500 rounded-full"
+                                style={{ width: `${Math.max(0, Math.min(1, example.similarity)) * 100}%` }}
+                            />
+                        </div>
+                    </div>
+                ))}
+            </div>
+            <p className="text-xs text-slate-500 mt-4">
+                Similarity scores estimate semantic relevance, not code correctness.
+                Example embeddings are cached in server memory.
+            </p>
+        </section>
+    );
+}
 
 function App() {
     const [code, setCode] = useState(initialCode);
@@ -24,32 +208,22 @@ function App() {
     const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
 
-    // API Integration
+    // API integration
     const reviewCode = async () => {
         if (!code.trim()) {
             setError("Please enter some code.");
             return;
         }
-
         setLoading(true);
         setError("");
         setResult(null);
         setCopied(false);
-
         try {
             const response = await fetch("/api/review", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    code,
-                    language,
-                    mode,
-                    strategy
-                })
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code, language, mode, strategy })
             });
-
             const data = await response.json();
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Code review failed");
@@ -62,7 +236,6 @@ function App() {
         }
     };
 
-    // Copy Corrected Code
     const copyCode = async () => {
         try {
             await navigator.clipboard.writeText(result.fix.correctedCode);
@@ -72,19 +245,11 @@ function App() {
         }
     };
 
-    // Reset Editor
     const resetEditor = () => {
         setCode("");
         setResult(null);
         setError("");
         setCopied(false);
-    };
-
-    const severityColor = {
-        CRITICAL: "text-red-400 bg-red-500/10",
-        HIGH: "text-red-400 bg-red-500/10",
-        MEDIUM: "text-yellow-400 bg-yellow-500/10",
-        LOW: "text-blue-400 bg-blue-500/10"
     };
 
     return (
@@ -98,195 +263,58 @@ function App() {
                         </div>
                         <div>
                             <h1 className="text-xl font-bold">AI Code Reviewer</h1>
-                            <p className="text-xs text-slate-400">
-                                Intelligent Code Analysis
-                            </p>
+                            <p className="text-xs text-slate-400">Intelligent Code Analysis</p>
                         </div>
                     </div>
-                    <span className="text-sm text-indigo-400">
-                        Powered by Gemini
-                    </span>
+                    <span className="text-sm text-indigo-400">Powered by Gemini</span>
                 </div>
             </nav>
 
             <main className="max-w-7xl mx-auto p-6">
-                {/* HERO SECTION */}
+                {/* HERO */}
                 <div className="my-8">
                     <h2 className="text-4xl font-bold">
-                        Write Better Code
-                        <span className="text-indigo-400"> with AI</span>
+                        Write Better Code <span className="text-indigo-400">with AI</span>
                     </h2>
                     <p className="text-slate-400 mt-3">
-                        Analyse bugs, optimize performance and generate
-                        improved code automatically.
+                        Analyse bugs, optimize performance and generate improved code automatically.
                     </p>
                 </div>
 
                 {/* PROMPTING STRATEGY */}
-                <h3 className="text-lg font-semibold mb-3">
-                    Prompting Strategy
-                </h3>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                    {/* ZERO-SHOT */}
-                    <button
-                        onClick={() => setStrategy("zero-shot")}
-                        disabled={loading}
-                        aria-pressed={strategy === "zero-shot"}
-                        className={`text-left p-5 rounded-2xl border transition ${
-                            strategy === "zero-shot"
-                                ? "border-indigo-500 bg-indigo-500/10"
-                                : "border-slate-800 bg-[#111827] hover:border-slate-600"
-                        } disabled:opacity-60`}
-                    >
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="p-3 rounded-xl bg-blue-500/10">
-                                    <Zap size={23} className="text-blue-400" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold">Zero-Shot</h3>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Instruction-based prompting
-                                    </p>
-                                </div>
-                            </div>
-                            {strategy === "zero-shot" && (
-                                <CheckCircle2 className="text-indigo-400" size={21} />
-                            )}
-                        </div>
-                        <p className="text-sm text-slate-400 mt-4">
-                            Analyse source code using system instructions
-                            without providing reference examples.
-                        </p>
-                        <span className="inline-block mt-3 text-xs text-blue-400">
-                            Lower input token usage
-                        </span>
-                    </button>
-
-                    {/* STATIC FEW-SHOT */}
-                    <button
-                        onClick={() => setStrategy("static-few-shot")}
-                        disabled={loading}
-                        aria-pressed={strategy === "static-few-shot"}
-                        className={`text-left p-5 rounded-2xl border transition ${
-                            strategy === "static-few-shot"
-                                ? "border-indigo-500 bg-indigo-500/10"
-                                : "border-slate-800 bg-[#111827] hover:border-slate-600"
-                        } disabled:opacity-60`}
-                    >
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="p-3 rounded-xl bg-purple-500/10">
-                                    <Layers size={23} className="text-purple-400" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold">Static Few-Shot</h3>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Example-based prompting
-                                    </p>
-                                </div>
-                            </div>
-                            {strategy === "static-few-shot" && (
-                                <CheckCircle2 className="text-indigo-400" size={21} />
-                            )}
-                        </div>
-                        <p className="text-sm text-slate-400 mt-4">
-                            Analyse source code using predefined examples
-                            of bugs, security issues and performance problems.
-                        </p>
-                        <span className="inline-block mt-3 text-xs text-purple-400">
-                            Five reference examples
-                        </span>
-                    </button>
+                <h3 className="text-lg font-semibold mb-3">Prompting Strategy</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    {strategies.map(item => (
+                        <SelectionCard
+                            key={item.id}
+                            item={item}
+                            selected={strategy === item.id}
+                            onSelect={setStrategy}
+                            disabled={loading}
+                        />
+                    ))}
                 </div>
 
                 {/* REVIEW MODE */}
-                <h3 className="text-lg font-semibold mb-3">
-                    Review Mode
-                </h3>
-
+                <h3 className="text-lg font-semibold mb-3">Review Mode</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                    {/* FAST MODE */}
-                    <button
-                        onClick={() => setMode("fast")}
-                        disabled={loading}
-                        aria-pressed={mode === "fast"}
-                        className={`text-left p-5 rounded-2xl border transition ${
-                            mode === "fast"
-                                ? "border-indigo-500 bg-indigo-500/10"
-                                : "border-slate-800 bg-[#111827] hover:border-slate-600"
-                        } disabled:opacity-60`}
-                    >
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="p-3 rounded-xl bg-yellow-500/10">
-                                    <Zap size={23} className="text-yellow-400" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold">Fast Review</h3>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Single LLM call
-                                    </p>
-                                </div>
-                            </div>
-                            {mode === "fast" && (
-                                <CheckCircle2 className="text-indigo-400" size={21} />
-                            )}
-                        </div>
-                        <p className="text-sm text-slate-400 mt-4">
-                            Review, fix and validate your code in one request.
-                            Optimized for speed.
-                        </p>
-                        <span className="inline-block mt-3 text-xs text-yellow-400">
-                            Lower API usage
-                        </span>
-                    </button>
-
-                    {/* DEEP MODE */}
-                    <button
-                        onClick={() => setMode("deep")}
-                        disabled={loading}
-                        aria-pressed={mode === "deep"}
-                        className={`text-left p-5 rounded-2xl border transition ${
-                            mode === "deep"
-                                ? "border-indigo-500 bg-indigo-500/10"
-                                : "border-slate-800 bg-[#111827] hover:border-slate-600"
-                        } disabled:opacity-60`}
-                    >
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="p-3 rounded-xl bg-purple-500/10">
-                                    <Brain size={23} className="text-purple-400" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold">Deep Review</h3>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Three sequential LLM calls
-                                    </p>
-                                </div>
-                            </div>
-                            {mode === "deep" && (
-                                <CheckCircle2 className="text-indigo-400" size={21} />
-                            )}
-                        </div>
-                        <p className="text-sm text-slate-400 mt-4">
-                            Dedicated review, correction and reflection
-                            stages for more detailed analysis.
-                        </p>
-                        <span className="inline-block mt-3 text-xs text-purple-400">
-                            Separate validation stage
-                        </span>
-                    </button>
+                    {modes.map(item => (
+                        <SelectionCard
+                            key={item.id}
+                            item={item}
+                            selected={mode === item.id}
+                            onSelect={setMode}
+                            disabled={loading}
+                        />
+                    ))}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* SOURCE CODE EDITOR */}
-                    <section className="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden">
+                    <section className={`${sectionClass} overflow-hidden`}>
                         <div className="flex flex-wrap gap-3 justify-between items-center p-5 border-b border-slate-800">
                             <h3 className="font-semibold flex items-center gap-2">
-                                <Terminal size={18} />
-                                Source Code
+                                <Terminal size={18} /> Source Code
                             </h3>
                             <div className="flex items-center gap-2">
                                 <button
@@ -300,23 +328,20 @@ function App() {
                                 </button>
                                 <select
                                     value={language}
-                                    onChange={(e) => setLanguage(e.target.value)}
+                                    onChange={e => setLanguage(e.target.value)}
                                     disabled={loading}
                                     aria-label="Programming language"
                                     className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm"
                                 >
-                                    <option value="javascript">JavaScript</option>
-                                    <option value="java">Java</option>
-                                    <option value="python">Python</option>
-                                    <option value="cpp">C++</option>
-                                    <option value="typescript">TypeScript</option>
+                                    {Object.entries(languageLabels).map(([value, label]) => (
+                                        <option key={value} value={value}>{label}</option>
+                                    ))}
                                 </select>
                             </div>
                         </div>
-
                         <textarea
                             value={code}
-                            onChange={(e) => setCode(e.target.value)}
+                            onChange={e => setCode(e.target.value)}
                             disabled={loading}
                             spellCheck={false}
                             maxLength={20000}
@@ -324,21 +349,23 @@ function App() {
                             placeholder="Paste your source code here..."
                             className="w-full min-h-[350px] bg-[#0b1120] p-5 font-mono text-sm text-indigo-200 outline-none resize-y"
                         />
-
                         <div className="px-5 pt-2 text-xs text-slate-500 flex justify-between">
                             <span>{code.split("\n").length} lines</span>
                             <span>{code.length}/20000 characters</span>
                         </div>
-
                         <div className="px-5 pt-4 flex flex-wrap gap-2">
                             <span className="text-xs bg-indigo-500/10 text-indigo-400 px-3 py-2 rounded-lg">
                                 {strategyLabels[strategy]}
                             </span>
                             <span className="text-xs bg-slate-800 text-slate-300 px-3 py-2 rounded-lg">
-                                {mode === "fast" ? "1 LLM Call" : "3 LLM Calls"}
+                                {mode === "fast" ? "1 Generation Call" : "3 Generation Calls"}
                             </span>
+                            {strategy === "dynamic-few-shot" && (
+                                <span className="text-xs bg-cyan-500/10 text-cyan-400 px-3 py-2 rounded-lg">
+                                    Embedding Retrieval
+                                </span>
+                            )}
                         </div>
-
                         <div className="p-5">
                             <button
                                 onClick={reviewCode}
@@ -361,25 +388,15 @@ function App() {
                     </section>
 
                     {/* REVIEW SUMMARY */}
-                    <section className="bg-[#111827] border border-slate-800 rounded-2xl p-6">
-                        <h3 className="font-semibold text-lg mb-6">
-                            Review Summary
-                        </h3>
-
-                        {/* FREE TIER WARNING */}
+                    <section className={`${sectionClass} p-6`}>
+                        <h3 className="font-semibold text-lg mb-6">Review Summary</h3>
                         <div className="mb-6 flex items-start gap-3 bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-4">
-                            <AlertTriangle
-                                size={20}
-                                className="text-yellow-400 shrink-0 mt-0.5"
-                            />
+                            <AlertTriangle size={20} className="text-yellow-400 shrink-0 mt-0.5" />
                             <div>
-                                <h4 className="text-sm font-semibold text-yellow-400">
-                                    Gemini API — Free Tier
-                                </h4>
+                                <h4 className="text-sm font-semibold text-yellow-400">Gemini API — Free Tier</h4>
                                 <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                                     This application uses the free tier of the Gemini API.
-                                    Code analysis may take longer depending on server
-                                    load and review complexity.
+                                    Code analysis may take longer depending on server load and review complexity.
                                 </p>
                             </div>
                         </div>
@@ -391,22 +408,18 @@ function App() {
                                     {mode === "fast" ? "Running Fast Review..." : "Running Deep Review..."}
                                 </p>
                                 <p className="text-sm text-slate-500 text-center">
-                                    {mode === "fast"
-                                        ? "Reviewing, correcting and validating code in one API call."
-                                        : "Performing dedicated review, correction and reflection."}
+                                    {strategy === "dynamic-few-shot"
+                                        ? "Retrieving relevant examples and analysing source code."
+                                        : mode === "fast"
+                                            ? "Reviewing, correcting and validating code in one generation call."
+                                            : "Performing dedicated review, correction and reflection."}
                                 </p>
-                                <div className="flex flex-wrap justify-center gap-2">
-                                    <span className="text-xs bg-slate-800 px-4 py-2 rounded-full text-indigo-300">
-                                        {strategyLabels[strategy]}
-                                    </span>
-                                    <span className="text-xs bg-slate-800 px-4 py-2 rounded-full text-indigo-300">
-                                        {mode === "fast" ? "1 LLM Call" : "3 LLM Calls"}
-                                    </span>
-                                </div>
+                                <span className="text-xs bg-slate-800 px-4 py-2 rounded-full text-indigo-300">
+                                    {strategyLabels[strategy]}
+                                </span>
                             </div>
                         ) : result ? (
                             <div className="space-y-6">
-                                {/* STRATEGY, MODE AND API CALLS */}
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-xs px-3 py-2 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center gap-2">
                                         {result.mode === "fast" ? <Zap size={14} /> : <Brain size={14} />}
@@ -418,15 +431,11 @@ function App() {
                                     </span>
                                     <span className="text-xs px-3 py-2 rounded-lg bg-slate-800 text-slate-300 flex items-center gap-2">
                                         <Layers size={14} />
-                                        {result.apiCalls} API {result.apiCalls === 1 ? "Call" : "Calls"}
+                                        {result.apiCalls} Generation {result.apiCalls === 1 ? "Call" : "Calls"}
                                     </span>
                                 </div>
-
-                                {/* QUALITY SCORE */}
                                 <div>
-                                    <p className="text-slate-400 text-sm">
-                                        Code Quality Score
-                                    </p>
+                                    <p className="text-slate-400 text-sm">Code Quality Score</p>
                                     <h2 className="text-5xl font-bold text-indigo-400 mt-2">
                                         {result.review.score}
                                         <span className="text-xl text-slate-500">/100</span>
@@ -434,44 +443,42 @@ function App() {
                                     <div className="h-2 bg-slate-800 rounded-full mt-4 overflow-hidden">
                                         <div
                                             className="bg-indigo-500 h-full rounded-full"
-                                            style={{
-                                                width: `${Math.max(0, Math.min(100, result.review.score))}%`
-                                            }}
+                                            style={{ width: `${Math.max(0, Math.min(100, result.review.score))}%` }}
                                         />
                                     </div>
                                 </div>
-
-                                {/* COMPLEXITY AND EXECUTION TIME */}
                                 <div className="grid grid-cols-2 gap-4">
-                                    <div className="bg-slate-800/50 p-4 rounded-xl">
-                                        <p className="text-sm text-slate-400">Time Complexity</p>
-                                        <p className="mt-2 text-sm font-semibold text-cyan-400">
-                                            {result.review.timeComplexity}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-800/50 p-4 rounded-xl">
-                                        <p className="text-sm text-slate-400">Space Complexity</p>
-                                        <p className="mt-2 text-sm font-semibold text-cyan-400">
-                                            {result.review.spaceComplexity}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-800/50 p-4 rounded-xl">
-                                        <p className="text-sm text-slate-400">Issues Found</p>
-                                        <p className="text-2xl text-orange-400 mt-2 font-bold">
-                                            {result.review.issues.length}
-                                        </p>
-                                    </div>
-                                    <div className="bg-slate-800/50 p-4 rounded-xl">
-                                        <p className="text-sm text-slate-400 flex items-center gap-1">
-                                            <Clock size={14} />
-                                            Execution Time
-                                        </p>
-                                        <p className="mt-2 font-semibold">
-                                            {(parseFloat(result.executionTime) / 1000).toFixed(2)} sec
-                                        </p>
-                                    </div>
+                                    <MetricCard
+                                        label="Time Complexity"
+                                        value={result.review.timeComplexity}
+                                        color="text-cyan-400"
+                                    />
+                                    <MetricCard
+                                        label="Space Complexity"
+                                        value={result.review.spaceComplexity}
+                                        color="text-cyan-400"
+                                    />
+                                    <MetricCard
+                                        label="Issues Found"
+                                        value={result.review.issues.length}
+                                        color="text-orange-400"
+                                    />
+                                    <MetricCard
+                                        label="Execution Time"
+                                        value={`${(parseFloat(result.executionTime) / 1000).toFixed(2)} sec`}
+                                        icon={Clock}
+                                    />
+                                    <MetricCard
+                                        label="Examples Used"
+                                        value={result.examplesUsed ?? 0}
+                                        color="text-purple-400"
+                                    />
+                                    <MetricCard
+                                        label="Prompt Preparation"
+                                        value={result.promptPreparationTime ?? "N/A"}
+                                        color="text-green-400"
+                                    />
                                 </div>
-
                                 <p className="text-slate-300 text-sm leading-relaxed">
                                     {result.review.summary}
                                 </p>
@@ -495,36 +502,26 @@ function App() {
 
                 {result && (
                     <div className="mt-6 space-y-6">
+                        <RetrievalResults result={result} />
+
                         {/* IDENTIFIED ISSUES */}
-                        <section className="bg-[#111827] border border-slate-800 rounded-2xl p-6">
+                        <section className={`${sectionClass} p-6`}>
                             <h3 className="font-bold text-xl flex items-center gap-2 mb-5">
-                                <Bug className="text-orange-400" />
-                                Identified Issues
+                                <Bug className="text-orange-400" /> Identified Issues
                             </h3>
-
                             {result.review.issues.length === 0 && (
-                                <p className="text-green-400">
-                                    No issues identified by AI.
-                                </p>
+                                <p className="text-green-400">No issues identified by AI.</p>
                             )}
-
                             <div className="space-y-4">
                                 {result.review.issues.map((issue, index) => (
-                                    <div
-                                        key={index}
-                                        className="border border-slate-700 rounded-xl p-4 bg-slate-800/30"
-                                    >
+                                    <div key={index} className="border border-slate-700 rounded-xl p-4 bg-slate-800/30">
                                         <div className="flex items-center gap-3 mb-3">
                                             <span className={`text-xs font-bold rounded-md px-3 py-1 ${severityColor[issue.severity]}`}>
                                                 {issue.severity}
                                             </span>
-                                            <span className="text-sm text-slate-400">
-                                                {issue.type}
-                                            </span>
+                                            <span className="text-sm text-slate-400">{issue.type}</span>
                                         </div>
-                                        <p className="text-slate-200">
-                                            {issue.description}
-                                        </p>
+                                        <p className="text-slate-200">{issue.description}</p>
                                         <p className="text-sm text-green-400 mt-3">
                                             Suggestion: {issue.suggestion}
                                         </p>
@@ -534,11 +531,9 @@ function App() {
                         </section>
 
                         {/* CORRECTED CODE */}
-                        <section className="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden">
+                        <section className={`${sectionClass} overflow-hidden`}>
                             <div className="p-5 border-b border-slate-800 flex justify-between items-center">
-                                <h3 className="font-bold text-xl text-green-400">
-                                    Corrected Code
-                                </h3>
+                                <h3 className="font-bold text-xl text-green-400">Corrected Code</h3>
                                 <button
                                     onClick={copyCode}
                                     className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-lg text-sm"
@@ -547,35 +542,26 @@ function App() {
                                     {copied ? "Copied!" : "Copy"}
                                 </button>
                             </div>
-
                             <pre className="p-6 bg-[#0b1120] text-sm text-green-300 overflow-x-auto">
                                 <code>{result.fix.correctedCode}</code>
                             </pre>
-
                             <div className="p-6">
                                 <h4 className="font-semibold mb-4">Changes Made</h4>
                                 {result.fix.changes.map((change, index) => (
-                                    <div
-                                        key={index}
-                                        className="flex items-start gap-3 mb-3 text-sm text-slate-300"
-                                    >
+                                    <div key={index} className="flex items-start gap-3 mb-3 text-sm text-slate-300">
                                         <CheckCircle2 size={18} className="text-green-400 shrink-0" />
                                         {change}
                                     </div>
                                 ))}
-                                <p className="text-sm text-slate-400 mt-4">
-                                    {result.fix.explanation}
-                                </p>
+                                <p className="text-sm text-slate-400 mt-4">{result.fix.explanation}</p>
                             </div>
                         </section>
 
-                        {/* REFLECTION AND VALIDATION */}
-                        <section className="bg-[#111827] border border-slate-800 rounded-2xl p-6">
+                        {/* AI VALIDATION */}
+                        <section className={`${sectionClass} p-6`}>
                             <h3 className="text-xl font-bold flex items-center gap-2">
-                                <ShieldCheck className="text-indigo-400" />
-                                AI Validation
+                                <ShieldCheck className="text-indigo-400" /> AI Validation
                             </h3>
-
                             <div className={`mt-4 p-4 rounded-xl ${
                                 result.status === "AI_REVIEW_PASSED"
                                     ? "bg-green-500/10 text-green-400"
@@ -585,30 +571,24 @@ function App() {
                                     ? "AI Review Passed"
                                     : "Needs Manual Review"}
                             </div>
-
                             {result.mode === "fast" && (
                                 <p className="text-xs text-yellow-400 mt-3">
-                                    Fast Review uses same-call validation.
-                                    Independent verification is recommended.
+                                    Fast Review uses same-call validation. Independent verification is recommended.
                                 </p>
                             )}
-
                             <p className="text-slate-300 text-sm mt-4 leading-relaxed">
                                 {result.validation.explanation}
                             </p>
-
                             {result.validation.remainingIssues.map((issue, index) => (
                                 <p key={index} className="text-orange-400 text-sm mt-3">
                                     Remaining issue: {issue}
                                 </p>
                             ))}
-
                             {result.validation.introducedBugs.map((bug, index) => (
                                 <p key={index} className="text-red-400 text-sm mt-3">
                                     Introduced bug: {bug}
                                 </p>
                             ))}
-
                             <p className="mt-4 text-xs text-slate-500">
                                 AI validation does not guarantee correctness.
                                 Always execute tests before using generated code.

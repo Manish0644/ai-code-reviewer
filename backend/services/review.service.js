@@ -1,20 +1,15 @@
 import { askAI } from "./gemini.service.js";
 import { buildPrompt } from "../prompts/promptBuilder.js";
 import {
-    ReviewSchema,
-    FixSchema,
-    ValidationSchema,
-    FastReviewSchema
+    ReviewSchema, FixSchema,
+    ValidationSchema, FastReviewSchema
 } from "../schemas/review.schema.js";
 import {
-    REVIEW_PROMPT,
-    FIX_PROMPT,
-    VALIDATION_PROMPT,
-    FAST_REVIEW_PROMPT
+    REVIEW_PROMPT, FIX_PROMPT,
+    VALIDATION_PROMPT, FAST_REVIEW_PROMPT
 } from "../prompts/zeroShot.js";
 
-async function reviewCode(code, language, strategy) {
-    const prompt = buildPrompt(REVIEW_PROMPT, strategy);
+async function reviewCode(code, language, prompt) {
     return askAI(prompt, { code, language }, ReviewSchema);
 }
 
@@ -35,8 +30,7 @@ async function validateCode(originalCode, correctedCode, language, review) {
     }, ValidationSchema);
 }
 
-async function fastReview(code, language, strategy) {
-    const prompt = buildPrompt(FAST_REVIEW_PROMPT, strategy);
+async function fastReview(code, language, prompt) {
     return askAI(prompt, { code, language }, FastReviewSchema);
 }
 
@@ -51,19 +45,26 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
     console.log("Strategy:", strategy);
     console.log("================================");
 
+    const basePrompt = mode === "fast" ? FAST_REVIEW_PROMPT : REVIEW_PROMPT;
+    const retrievalStartTime = Date.now();
+    const { prompt, examplesUsed, retrievedExamples } =
+        await buildPrompt(basePrompt, strategy, code, language);
+    const promptPreparationTime = Date.now() - retrievalStartTime;
+
+    console.log("Examples used:", examplesUsed);
+    console.log("Prompt preparation time:", promptPreparationTime, "ms");
+
     if (mode === "fast") {
         console.log("Running Fast Review...");
-        const result = await fastReview(code, language, strategy);
+        const result = await fastReview(code, language, prompt);
         review = result.review;
         fix = result.fix;
         validation = result.validation;
     } else {
         console.log("Step 1: Reviewing code...");
-        review = await reviewCode(code, language, strategy);
-
+        review = await reviewCode(code, language, prompt);
         console.log("Step 2: Fixing code...");
         fix = await fixCode(code, language, review);
-
         console.log("Step 3: Validating code...");
         validation = await validateCode(code, fix.correctedCode, language, review);
     }
@@ -89,6 +90,9 @@ export async function generateReview(code, language, mode, strategy = "zero-shot
         mode,
         strategy,
         apiCalls: mode === "fast" ? 1 : 3,
+        examplesUsed,
+        retrievedExamples,
+        promptPreparationTime: `${promptPreparationTime} ms`,
         status,
         executionTime: `${executionTime} ms`,
         review,
