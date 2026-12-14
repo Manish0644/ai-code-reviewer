@@ -80,7 +80,8 @@ An AI-powered code review platform built using React, Node.js, Express, and Goog
 - Automatic Retry Mechanism
 - Exponential Backoff with Jitter
 - Configured Request Timeouts
-- API Rate Limiting
+- Gemini API Quota and Rate Limit Error Handling
+- No Application-Level Hourly Request Limit
 - Request Validation
 - Zod Schema Validation
 - Prompt Injection Guardrails
