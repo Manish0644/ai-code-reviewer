@@ -494,7 +494,7 @@ function App() {
                     <div className="flex items-center gap-3">
                         <div className="bg-indigo-600 p-3 rounded-xl"><Code2 size={25} /></div>
                         <div>
-                            <h1 className="text-xl font-bold">AI Code Reviewer <span className="text-indigo-400 text-xs">v2.0</span></h1>
+                            <h1 className="text-xl font-bold">AI Code Reviewer</h1>
                             <p className="text-xs text-slate-400">Intelligent Code Analysis</p>
                         </div>
                     </div>
